@@ -60,7 +60,10 @@ def main() -> int:
     sub = parser.add_subparsers(dest="command", required=True)
 
     sub.add_parser("supabase-relay", help="Start the Supabase real-time relay (for Arena.ai remote control)")
-    sub.add_parser("local-server", help="Start the local / Tailscale HTTP server")
+    sub.add_parser("local-server", help="Start the local / Tailscale HTTP server (zero Supabase)")
+    p_agent = sub.add_parser("agent", help="Run the fast zero-Supabase local AI agent directly on your PC")
+    p_agent.add_argument("task", nargs="*", help="Task to perform (leave empty for interactive prompt)")
+    p_agent.add_argument("--max-steps", type=int, default=15, help="Max vision-action steps")
     sub.add_parser("doctor", help="Check installed dependencies and configuration")
 
     p_shot = sub.add_parser("test-shot", help="Take a test screenshot and save to disk")
@@ -88,6 +91,24 @@ def main() -> int:
         from pc_control.bridge_http import serve_forever
 
         serve_forever(config)
+        return 0
+    if args.command == "agent":
+        from pc_control.local_agent import LocalVisionAgent
+
+        agent = LocalVisionAgent(config)
+        if args.task:
+            agent.run_task(" ".join(args.task), max_steps=args.max_steps)
+            return 0
+        print("[Local-Agent] Interactive mode. Type a task (or 'exit' to quit).", flush=True)
+        while True:
+            try:
+                task = input("\nTask> ").strip()
+            except (EOFError, KeyboardInterrupt):
+                print()
+                break
+            if not task or task.lower() in ("exit", "quit"):
+                break
+            agent.run_task(task, max_steps=args.max_steps)
         return 0
     return 1
 

@@ -197,6 +197,9 @@ class ActionExecutor:
         if action == "list_dir":
             return files.list_dir(str(params.get("path", ".")), max_entries=int(params.get("max_entries", 200))), None
 
+        if action == "launch_app":
+            return shell.launch_app(str(params["target"]), params.get("args")), None
+
         if action == "shell":
             return (
                 shell.run_command(

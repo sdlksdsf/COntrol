@@ -1,9 +1,35 @@
-"""Shell command execution with timeout and output capping."""
+"""Shell command execution and instant detached app launching."""
 
 from __future__ import annotations
 
+import platform
 import subprocess
 from typing import Any
+
+
+def launch_app(target: str, args: list[str] | None = None) -> dict[str, Any]:
+    """Launch an executable/app detached so it returns immediately (<10ms)."""
+    cmd = [target] + [str(a) for a in (args or [])]
+    if platform.system() == "Windows":
+        flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+        proc = subprocess.Popen(
+            cmd,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            creationflags=flags,
+            close_fds=True,
+        )
+    else:
+        proc = subprocess.Popen(
+            cmd,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+            close_fds=True,
+        )
+    return {"launched": target, "pid": proc.pid}
 
 
 def run_command(
