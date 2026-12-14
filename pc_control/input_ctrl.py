@@ -90,3 +90,16 @@ def hotkey(keys: list[str]) -> dict[str, Any]:
         raise ValueError("hotkey requires a non-empty list of keys")
     pag.hotkey(*keys)
     return {"keys": keys}
+
+
+def hold_key(key: str, seconds: float = 0.5) -> dict[str, Any]:
+    """Hold a key in the relay process and always release it, even on error."""
+    import time
+    pag = _pag()
+    seconds = max(0.0, min(float(seconds), 10.0))
+    try:
+        pag.keyDown(key)
+        time.sleep(seconds)
+    finally:
+        pag.keyUp(key)
+    return {"key": key, "held_seconds": seconds}

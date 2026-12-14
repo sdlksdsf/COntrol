@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import platform
 import time
+import threading
 from dataclasses import dataclass
 from typing import Any
 
 from . import browser, files, input_ctrl, screen, shell, windows
+from .uia import UIObserver
 from .config import Config
 
 READ_ONLY_ACTIONS = {
@@ -17,6 +19,8 @@ READ_ONLY_ACTIONS = {
     "list_windows",
     "read_file",
     "list_dir",
+    "observe",
+    "wait_window",
 }
 
 
@@ -33,17 +37,30 @@ class ActionExecutor:
     def __init__(self, config: Config) -> None:
         self.config = config
         self._last_capture: screen.ScreenCapture | None = None
+        self._observer = UIObserver()
+        self._lock = threading.RLock()
 
     def _map_coords(self, x: int, y: int, coord_space: str = "desktop") -> tuple[int, int]:
         """Convert screenshot-space coordinates to real OS desktop coordinates."""
-        if coord_space == "image" and self._last_capture is not None:
+        if coord_space not in {"desktop", "image"}:
+            raise ValueError("coord_space must be desktop or image")
+        if coord_space == "image":
+            if self._last_capture is None:
+                raise ValueError("No screenshot available for image coordinates")
             cap = self._last_capture
+            if not (0 <= x < cap.img_width and 0 <= y < cap.img_height):
+                raise ValueError("Image coordinates are outside the screenshot")
             real_x = int(round(x * cap.scale_x)) + cap.monitor_left
             real_y = int(round(y * cap.scale_y)) + cap.monitor_top
             return real_x, real_y
         return int(x), int(y)
 
     def execute(self, action: str, params: dict[str, Any] | None = None) -> ExecutionResult:
+        # HTTP requests run on multiple threads; batches and snapshots must be atomic.
+        with self._lock:
+            return self._execute_locked(action, params)
+
+    def _execute_locked(self, action: str, params: dict[str, Any] | None = None) -> ExecutionResult:
         t0 = time.perf_counter()
         params = params or {}
         action = action.strip().lower()
@@ -56,16 +73,27 @@ class ActionExecutor:
                 duration_ms=int((time.perf_counter() - t0) * 1000),
             )
 
-        if action == "shell" and not self.config.allow_shell:
+        if action in {"shell", "launch_app"} and not self.config.allow_shell:
             return ExecutionResult(
                 ok=False,
                 result={},
-                error="Action 'shell' blocked: ALLOW_SHELL is false",
+                error=f"Action '{action}' blocked: ALLOW_SHELL is false",
                 duration_ms=int((time.perf_counter() - t0) * 1000),
             )
 
         try:
-            res, shot_b64 = self._dispatch(action, params)
+            if action not in READ_ONLY_ACTIONS and action not in {"click_ref", "batch"}:
+                self._observer.invalidate()
+            try:
+                res, shot_b64 = self._dispatch(action, params)
+            finally:
+                if action not in READ_ONLY_ACTIONS and action != "batch":
+                    self._last_capture = None
+                    self._observer.invalidate()
+            if action == "batch" and any(not step["ok"] for step in res["steps"]):
+                return ExecutionResult(ok=False, result=res, screenshot_b64=shot_b64,
+                                       error="One or more batch steps failed",
+                                       duration_ms=int((time.perf_counter() - t0) * 1000))
             return ExecutionResult(
                 ok=True,
                 result=res,
@@ -79,6 +107,18 @@ class ActionExecutor:
                 error=f"{type(exc).__name__}: {exc}",
                 duration_ms=int((time.perf_counter() - t0) * 1000),
             )
+
+    @staticmethod
+    def _with_com(func, *args, **kwargs):
+        # HTTP handlers use distinct threads; COM must be initialised on each one.
+        if platform.system() != "Windows":
+            return func(*args, **kwargs)
+        import pythoncom
+        pythoncom.CoInitialize()
+        try:
+            return func(*args, **kwargs)
+        finally:
+            pythoncom.CoUninitialize()
 
     def _dispatch(self, action: str, params: dict[str, Any]) -> tuple[dict[str, Any], str | None]:
         if action == "ping":
@@ -100,7 +140,33 @@ class ActionExecutor:
                 info["screen"] = None
             return info, None
 
+        if action == "observe":
+            return self._with_com(self._observer.observe,
+                max_nodes=int(params.get("max_nodes", 120)),
+                max_depth=int(params.get("max_depth", 8)),
+                interactive_only=bool(params.get("interactive_only", False)),
+                timeout_ms=int(params.get("timeout_ms", 2500)),
+            ), None
+
+        if action == "click_ref":
+            return self._with_com(self._observer.click_ref, str(params["ref"]), float(params.get("duration", 0.35))), None
+
+        if action == "wait_window":
+            needle = str(params["title"]).strip().lower()
+            if not needle:
+                raise ValueError("title must not be empty")
+            timeout = max(0.0, min(float(params.get("timeout", 10)), 30.0))
+            deadline = time.monotonic() + timeout
+            while True:
+                for window in windows.list_windows():
+                    if needle in str(window.get("title", "")).lower():
+                        return {"window": window}, None
+                if time.monotonic() >= deadline:
+                    raise TimeoutError(f"No window matching {needle!r}")
+                time.sleep(min(0.2, max(0, deadline - time.monotonic())))
+
         if action == "screenshot":
+            self._last_capture = None
             cap = screen.capture_screen(
                 monitor_index=int(params.get("monitor", 1)),
                 max_width=int(params.get("max_width", self.config.screen_max_width)),
@@ -150,6 +216,9 @@ class ActionExecutor:
         if action == "press":
             return input_ctrl.press_key(key=str(params["key"]), presses=int(params.get("presses", 1))), None
 
+        if action == "key_hold":
+            return input_ctrl.hold_key(str(params["key"]), float(params.get("seconds", 0.5))), None
+
         if action == "hotkey":
             return input_ctrl.hotkey(keys=[str(k) for k in params["keys"]]), None
 
@@ -162,7 +231,10 @@ class ActionExecutor:
             return {"windows": windows.list_windows()}, None
 
         if action == "focus_window":
-            return windows.focus_window(str(params["title"])), None
+            result = windows.focus_window(str(params["title"]))
+            if not result.get("focused"):
+                raise ValueError(result.get("error", "Could not focus window"))
+            return result, None
 
         if action == "open_url":
             return browser.open_url(str(params["url"])), None

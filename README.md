@@ -2,17 +2,18 @@
 
 A fast, cross-platform (Windows, macOS, Linux) Python daemon that lets AI agents **see your screen, click, type, manage windows, browse the web, edit files, and run terminal commands** with two transport modes:
 
-1. **Supabase Relay Mode (`supabase-relay`)** — Built specifically so a browser-based AI agent (like **Arena.ai** with the Supabase connector enabled) can control your local PC from the cloud in ~200–500ms, behind any firewall/NAT, with zero port forwarding.
-2. **Local / Tailscale HTTP Mode (`local-server`)** — Ultra-low-latency (~20–50ms) JSON API over `127.0.0.1` or your private Tailscale network with Bearer token authentication.
+1. **Supabase Relay Mode (`supabase-relay`)** — Built specifically so a browser-based AI agent (like **Arena.ai** with the Supabase connector enabled) can control your local PC from the cloud using outbound polling, without port forwarding. Actual latency varies.
+2. **Local / Tailscale HTTP Mode (`local-server`)** — JSON API over `127.0.0.1` or your private Tailscale network with Bearer token authentication.
 
 ## Key Features
-- **Fast Screen Capture** (`mss` + Pillow JPEG compression + automatic downscaling & coordinate mapping so clicks are pixel-accurate even on 4K/HiDPI screens).
+- **Fast Screen Capture** (`mss` + Pillow JPEG compression + automatic downscaling & coordinate mapping with coordinate mapping; verify scaling on each desktop configuration).
+- **Windows accessibility-first observation** (`observe`, `click_ref`): structured foreground controls with screenshot fallback. See [GUIDE.md](GUIDE.md#fast-accessibility-first-control-windows).
 - **Full Mouse & Keyboard** (`click`, `move`, `drag`, `scroll`, `type` with Unicode clipboard fallback, `press`, `hotkey`).
 - **Batch Actions** — Send `[click, type, press, wait, screenshot]` in a single round-trip.
 - **Window Management** (`list_windows`, `focus_window`).
 - **File & Shell Control** (`read_file`, `write_file`, `edit_file`, `list_dir`, `shell`).
 - **Browser Control** (`open_url` + optional Playwright `browser_fetch`).
-- **Built-in Safety** — `pyautogui.FAILSAFE` (slam mouse to top-left corner `(0, 0)` to abort immediately), `CONTROL_MODE=observe|full`, and `ALLOW_SHELL=true|false`.
+- **Built-in Safety** — `pyautogui.FAILSAFE` (slam mouse to top-left corner `(0, 0)` to trigger PyAutoGUI fail-safe on its next call), `CONTROL_MODE=observe|full`, and `ALLOW_SHELL=true|false`.
 
 ## Quick Start
 
