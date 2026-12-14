@@ -7,6 +7,8 @@ A fast, cross-platform (Windows, macOS, Linux) Python daemon that lets AI agents
 
 3. **Experimental direct session (`direct-device`)** — Persistent outbound WebSocket via an authenticated session hub, without Supabase. This is a relay, not peer-to-peer. **External access through the current Arena preview is blocked by the sandbox gateway.** See [DIRECT-SESSION.md](DIRECT-SESSION.md).
 
+4. **Experimental fetch session (`fetch-device`)** — An encrypted, temporary-tunnel experiment for environments with a GET-only web tool. Not yet verified end to end on Windows. See [FETCH-SESSION.md](FETCH-SESSION.md).
+
 ## Key Features
 - **Fast Screen Capture** (`mss` + Pillow JPEG compression + automatic downscaling & coordinate mapping with coordinate mapping; verify scaling on each desktop configuration).
 - **Opt-in Windows activity monitor** — cached accessibility snapshots and bounded change summaries, no continuous screenshot upload. See [GUIDE.md](GUIDE.md#opt-in-activity-monitor-windows).

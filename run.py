@@ -69,6 +69,10 @@ def main() -> int:
     p_direct.add_argument("--origin", help="HTTPS preview origin; prompted if omitted")
     p_direct.add_argument("--observe", action="store_true", help="Block all non-observation actions")
     p_direct.add_argument("--no-shell", action="store_true", help="Block shell and launch_app")
+    p_fetch = sub.add_parser("fetch-device", help="Experimental encrypted GET bridge for a temporary tunnel")
+    p_fetch.add_argument("--port", type=int, default=8877)
+    p_fetch.add_argument("--observe", action="store_true", help="Block all non-observation actions")
+    p_fetch.add_argument("--no-shell", action="store_true", help="Block shell and launch_app")
     p_hub = sub.add_parser("direct-hub", help="Start a session hub with fresh random keys")
     p_hub.add_argument("--port", type=int, default=8766)
     p_hub.add_argument("--session-dir", default=".arena/direct-session")
@@ -95,6 +99,30 @@ def main() -> int:
         return 0
 
     config = Config.load()
+    if args.command == "fetch-device":
+        import getpass
+        from dataclasses import replace
+        from pc_control.fetch_bridge import create_server, parse_key
+        if args.observe:
+            config = replace(config, control_mode="observe")
+        if args.no_shell:
+            config = replace(config, allow_shell=False)
+        print(f"Control mode: {config.control_mode}; shell allowed: {config.allow_shell}.")
+        print("Experimental: a temporary tunnel exposes an encrypted endpoint. Ctrl+C stops it.")
+        try:
+            key = parse_key(getpass.getpass("Pairing key (input hidden): "))
+            server = create_server(key, ActionExecutor(config), port=args.port)
+            print(f"[Fetch-PC] Ready on 127.0.0.1:{args.port}; keep this window open.", flush=True)
+            try:
+                server.serve_forever()
+            finally:
+                server.server_close()
+        except KeyboardInterrupt:
+            print("\n[Fetch-PC] Stopped.")
+        except (ValueError, OSError) as exc:
+            print(f"[Fetch-PC] {exc}", file=sys.stderr)
+            return 1
+        return 0
     if args.command == "direct-device":
         import asyncio
         import getpass
