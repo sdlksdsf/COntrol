@@ -5,7 +5,7 @@ A fast, cross-platform (Windows, macOS, Linux) Python daemon that lets AI agents
 1. **Supabase Relay Mode (`supabase-relay`)** — Built specifically so a browser-based AI agent (like **Arena.ai** with the Supabase connector enabled) can control your local PC from the cloud using outbound polling, without port forwarding. Actual latency varies.
 2. **Local / Tailscale HTTP Mode (`local-server`)** — JSON API over `127.0.0.1` or your private Tailscale network with Bearer token authentication.
 
-3. **Experimental direct session (`direct-device`)** — Persistent outbound WebSocket via an authenticated session hub, without Supabase. This is a relay, not peer-to-peer. See [DIRECT-SESSION.md](DIRECT-SESSION.md).
+3. **Experimental direct session (`direct-device`)** — Persistent outbound WebSocket via an authenticated session hub, without Supabase. This is a relay, not peer-to-peer. **External access through the current Arena preview is blocked by the sandbox gateway.** See [DIRECT-SESSION.md](DIRECT-SESSION.md).
 
 ## Key Features
 - **Fast Screen Capture** (`mss` + Pillow JPEG compression + automatic downscaling & coordinate mapping with coordinate mapping; verify scaling on each desktop configuration).

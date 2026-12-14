@@ -1,5 +1,7 @@
 # Experimental PC connection: no Supabase
 
+> **Blocked in the current Arena environment:** the preview gateway requires an E2B traffic access token, which is not available to this application. An external PC receives HTTP 403 before it reaches the hub. Do not follow the Arena preview pairing instructions below unless the platform supplies an explicitly authorized, supported way to access that gateway. The device pairing key is a different secret and does not grant gateway access. Do not disable sandbox protection or share a sandbox-wide traffic token to work around this. Local tests do not verify external connectivity.
+
 This experiment replaces Supabase polling with a persistent outbound WebSocket. The Windows device connects via HTTPS/WSS to a short-lived Arena preview hub; the agent issues HTTP commands to that hub **locally**. Supabase is not used. Traffic still goes through the Arena preview proxy and hub: this is not peer-to-peer, and lower latency is not guaranteed. It is not a continuous video stream and it does not eliminate model, tool, screenshot, or Windows UI latency.
 
 ## Security and consent
@@ -10,7 +12,7 @@ The Windows terminal shows each action name but not its parameters; review actio
 
 ## Device setup (Windows PowerShell)
 
-These instructions assume the existing clone is on the session branch and there are no uncommitted changes. The agent starts a hub, supplies its **HTTPS preview URL** and **device pairing key privately**, and leaves it running. First open `https://<preview-host>/health` in a browser; it should return JSON with `"ok": true`. It is not a guarantee the WebSocket is reachable; if connecting fails, report the error. The hub is temporary and may stop when the Arena session ends. A restarted hub needs a new key and pairing.
+These instructions assume the existing clone is on the session branch and there are no uncommitted changes. Only after the platform access issue above has been resolved, the agent starts a hub, supplies its **HTTPS preview URL** and **device pairing key privately**, and leaves it running. First open `https://<preview-host>/health` in a browser; it should return JSON with `"ok": true`. It is not a guarantee the WebSocket is reachable; if connecting fails, report the error. The hub is temporary and may stop when the Arena session ends. A restarted hub needs a new key and pairing.
 
 1. In the existing Supabase relay window press **Ctrl+C**. Close any other old PC-control relay. Do not use `Start-PC-Control.bat` for this test.
 2. Open PowerShell on the Windows PC:
@@ -47,7 +49,7 @@ These instructions assume the existing clone is on the session branch and there 
 
 ## Hub and controller (Arena sandbox)
 
-Install `requirements.txt`, then start `python run.py direct-hub --port 8766` bound on `0.0.0.0`. In Arena, use the process tool so the process stays alive and its port is previewed. The hub writes a new `device-key` and `controller-key` to `.arena/direct-session/`. Supply the device key privately to the user and keep the controller key in the sandbox. No key belongs in source control. Never start a second hub with the same session directory while the first is active, as it would replace its key files.
+Install `requirements.txt`, then start `python run.py direct-hub --port 8766` bound on `0.0.0.0`. In Arena, use the process tool so the process stays alive. A preview port being listed does not prove external access: the current gateway rejects requests without its separate traffic access token. The hub writes a new `device-key` and `controller-key` to `.arena/direct-session/`. Supply the device key privately to the user and keep the controller key in the sandbox. No key belongs in source control. Never start a second hub with the same session directory while the first is active, as it would replace its key files.
 
 Use `python direct_control.py status`, `python direct_control.py ping`, or `python direct_control.py observe --params '{"scope":"window"}'`. The helper reads the controller key locally, uses `127.0.0.1` only inside the hub sandbox and writes screenshot responses to `.arena/direct-session/latest-screenshot.jpg` instead of printing base64. The PC itself must use the externally reachable **HTTPS** preview origin, never localhost. To stop/revoke, stop the hub process and have the user stop the device; discard the key files. A replacement hub generates new random keys. One connected device and one in-flight command are supported; the device never replays a command after reconnecting. Requests time out without cancellation: the action may still run, and the hub blocks new actions until a late result arrives or the device disconnects. If the connection drops or a timeout occurs, inspect the PC before retrying; the outcome may be unknown. A lost result cannot be recovered.
 
