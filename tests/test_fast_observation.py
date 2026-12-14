@@ -37,7 +37,7 @@ class FastObservationTests(unittest.TestCase):
                       [fake_doc] + [Node('unrelated') for _ in range(180)])
         page_container = Node('Page container', 'Group', (0, 80, 500, 500), [doc], rid=(49,))
         content = Node('Browser contents', 'Group', (0, 0, 500, 500), [chrome, page_container], rid=(48,))
-        root = Node('Opera', 'Window', (0, 0, 500, 500), [content])
+        root = Node('Active webpage - Opera', 'Window', (0, 0, 500, 500), [content])
         observer = UIObserver(lambda: (42, root))
         result = observer.observe(scope='page', max_nodes=20, max_depth=8)
         self.assertEqual(result['page_root'], 'document')
@@ -51,9 +51,21 @@ class FastObservationTests(unittest.TestCase):
     def test_page_scope_rejects_multiple_visible_documents(self):
         doc1 = Node('left', 'Document', (0, 80, 250, 500))
         doc2 = Node('right', 'Document', (250, 80, 500, 500))
-        root = Node('Opera', 'Window', (0, 0, 500, 500), [doc1, doc2])
+        root = Node('left and right - Opera', 'Window', (0, 0, 500, 500), [doc1, doc2])
         with self.assertRaisesRegex(ValueError, 'Multiple visible page documents'):
             UIObserver(lambda: (42, root)).observe(scope='page')
+
+    def test_page_scope_ignores_full_size_unnamed_or_wrong_document(self):
+        blank = Node('', 'Document', (0, 80, 500, 500), [Node('', 'Pane')])
+        unrelated = Node('Different tab', 'Document', (0, 80, 500, 500), [Node('Wrong', 'Button')])
+        prompt = Node('Question', 'Edit', (120, 160, 350, 200))
+        active = Node('Expected page', 'Document', (0, 80, 500, 500), [prompt])
+        content = Node('Browser contents', 'Group', (0, 0, 500, 500), [blank, unrelated, active])
+        root = Node('Expected page - Opera', 'Window', (0, 0, 500, 500), [content])
+        result = UIObserver(lambda: (42, root)).observe(scope='page')
+        self.assertEqual(result['page_root'], 'document')
+        self.assertIn('Question', [e['name'] for e in result['elements']])
+        self.assertNotIn('Wrong', [e['name'] for e in result['elements']])
 
     def test_page_scope_ignores_invisible_and_tiny_documents(self):
         fake = Node('loading', 'Document', (0, 0, 16, 16))

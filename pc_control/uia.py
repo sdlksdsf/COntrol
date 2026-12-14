@@ -55,6 +55,7 @@ class UIObserver:
         fallback = None
         documents = []
         root_rect = _rect(root)
+        root_title = str(root.name or "").strip().casefold()
         skip_names = {"browser sidebar", "browser sidebar widget", "top bar container",
                       "tab bar", "navigation", "bookmarks bar"}
         while queue and visited < 180 and time.monotonic() < deadline:
@@ -67,7 +68,10 @@ class UIObserver:
                     continue
                 if path and name in {"browser contents", "browser content"} and fallback is None:
                     fallback = (node, path)
-                if path and role == "Document" and bool(node.visible):
+                # Ignore unnamed browser-internal placeholder documents, which may
+                # occupy the whole viewport but contain no actual page content.
+                # A matching title is conservative: unmatched pages fall back.
+                if path and role == "Document" and name and name in root_title and bool(node.visible):
                     left, top, right, bottom = _rect(node)
                     # Exclude tab-strip "Loading..." documents and off-screen nodes.
                     width = min(right, root_rect[2]) - max(left, root_rect[0])
@@ -78,7 +82,7 @@ class UIObserver:
                         if len(documents) > 1:
                             break
                         continue
-                if depth >= 15:
+                if depth >= 24:
                     continue
                 for index, child in enumerate(node.iter_children()):
                     if index >= 80 or len(queue) >= 180:
