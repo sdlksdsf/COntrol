@@ -29,6 +29,42 @@ class FastObservationTests(unittest.TestCase):
             self.assertEqual(obs.click_ref(match['ref'])['clicked'], 'View more')
             click.assert_called_once_with(45, 25)
 
+    def test_page_scope_prefers_real_document_over_chrome_and_tiny_fake_document(self):
+        prompt = Node('Ask anything', 'Edit', (120, 160, 350, 200), rid=(51,))
+        doc = Node('Active webpage', 'Document', (100, 100, 500, 500), [prompt], rid=(50,))
+        fake_doc = Node('Loading', 'Document', (5, 5, 20, 20), rid=(20,))
+        chrome = Node('Top bar container', 'Group', (0, 0, 500, 80),
+                      [fake_doc] + [Node('unrelated') for _ in range(180)])
+        page_container = Node('Page container', 'Group', (0, 80, 500, 500), [doc], rid=(49,))
+        content = Node('Browser contents', 'Group', (0, 0, 500, 500), [chrome, page_container], rid=(48,))
+        root = Node('Opera', 'Window', (0, 0, 500, 500), [content])
+        observer = UIObserver(lambda: (42, root))
+        result = observer.observe(scope='page', max_nodes=20, max_depth=8)
+        self.assertEqual(result['page_root'], 'document')
+        self.assertIn('Ask anything', [item['name'] for item in result['elements']])
+        self.assertNotIn('unrelated', [item['name'] for item in result['elements']])
+        ref = next(item['ref'] for item in result['elements'] if item['name'] == 'Ask anything')
+        with patch('pc_control.uia.input_ctrl.move'), patch('pc_control.uia.input_ctrl.click') as click:
+            observer.click_ref(ref)
+            click.assert_called_once_with(235, 180)
+
+    def test_page_scope_rejects_multiple_visible_documents(self):
+        doc1 = Node('left', 'Document', (0, 80, 250, 500))
+        doc2 = Node('right', 'Document', (250, 80, 500, 500))
+        root = Node('Opera', 'Window', (0, 0, 500, 500), [doc1, doc2])
+        with self.assertRaisesRegex(ValueError, 'Multiple visible page documents'):
+            UIObserver(lambda: (42, root)).observe(scope='page')
+
+    def test_page_scope_ignores_invisible_and_tiny_documents(self):
+        fake = Node('loading', 'Document', (0, 0, 16, 16))
+        hidden = Node('other tab', 'Document', (0, 80, 500, 500))
+        hidden.visible = False
+        page = Node('Browser contents', 'Group', (0, 0, 500, 500), [Node('Fallback', 'Button')])
+        root = Node('Opera', 'Window', (0, 0, 500, 500), [fake, hidden, page])
+        result = UIObserver(lambda: (42, root)).observe(scope='page')
+        self.assertEqual(result['page_root'], 'browser_content_fallback')
+        self.assertIn('Fallback', [e['name'] for e in result['elements']])
+
     def test_page_scope_failure_does_not_reuse_old_refs(self):
         root, _ = self.make_page()
         obs = UIObserver(lambda: (42, root))

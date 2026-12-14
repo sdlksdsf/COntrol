@@ -279,8 +279,12 @@ DPI, or the target application's UIA implementation.
 
 In a supported browser, request `{"action":"observe","params":{"scope":"page",
 "max_nodes":200,"max_depth":12,"timeout_ms":4000}}` to seek the page subtree
-while skipping Opera's browser sidebar. It reports a clear error if it cannot find
-a page subtree; use ordinary window observation or a screenshot instead. Page
+while skipping Opera's browser chrome and sidebar. It prefers a visible page
+Document over the larger browser-contents container; `page_root` reports
+`document` or `browser_content_fallback`. Multiple visible page documents found
+in the bounded search fail closed instead of choosing one. The search can miss
+documents beyond its budget and a provider can block inside a UIA call. If it
+cannot find a page subtree, use window observation or a screenshot instead. Page
 accessibility varies by browser and site. Results can be incomplete or truncated,
 and UIA calls can block inside a provider. References are still short-lived and
 must be re-observed after scrolling or another interaction.
