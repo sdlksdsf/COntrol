@@ -65,6 +65,13 @@ def main() -> int:
     p_agent.add_argument("task", nargs="*", help="Task to perform (leave empty for interactive prompt)")
     p_agent.add_argument("--max-steps", type=int, default=15, help="Max vision-action steps")
     sub.add_parser("doctor", help="Check installed dependencies and configuration")
+    p_direct = sub.add_parser("direct-device", help="Connect this PC to an experimental WebSocket session (no Supabase)")
+    p_direct.add_argument("--origin", help="HTTPS preview origin; prompted if omitted")
+    p_direct.add_argument("--observe", action="store_true", help="Block all non-observation actions")
+    p_direct.add_argument("--no-shell", action="store_true", help="Block shell and launch_app")
+    p_hub = sub.add_parser("direct-hub", help="Start a session hub with fresh random keys")
+    p_hub.add_argument("--port", type=int, default=8766)
+    p_hub.add_argument("--session-dir", default=".arena/direct-session")
 
     p_shot = sub.add_parser("test-shot", help="Take a test screenshot and save to disk")
     p_shot.add_argument("-o", "--output", default="screenshots/test.jpg", help="Output JPEG path")
@@ -74,7 +81,41 @@ def main() -> int:
     p_exec.add_argument("--params", default="{}", help="JSON object of action parameters")
 
     args = parser.parse_args()
+    if args.command == "direct-hub":
+        import secrets
+        from aiohttp import web
+        from pc_control.direct_bridge import DirectHub, write_private
+        directory = Path(args.session_dir)
+        device_key, controller_key = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
+        write_private(directory / "device-key", device_key)
+        write_private(directory / "controller-key", controller_key)
+        print(f"[Direct-Hub] Fresh session keys saved privately to {directory.resolve()}", flush=True)
+        print("[Direct-Hub] Share only the device key with the PC owner; keep controller key private.", flush=True)
+        web.run_app(DirectHub(device_key, controller_key).app(), host="0.0.0.0", port=args.port, access_log=None)
+        return 0
+
     config = Config.load()
+    if args.command == "direct-device":
+        import asyncio
+        import getpass
+        from dataclasses import replace
+        from pc_control.direct_bridge import run_device
+        if args.observe:
+            config = replace(config, control_mode="observe")
+        if args.no_shell:
+            config = replace(config, allow_shell=False)
+        origin = args.origin or input("Session HTTPS URL: ").strip()
+        print(f"Control mode: {config.control_mode}; shell allowed: {config.allow_shell}.")
+        print("Anyone holding the session keys may control/read this PC. Press Ctrl+C to stop.")
+        key = getpass.getpass("Device pairing key (input hidden): ").strip()
+        try:
+            asyncio.run(run_device(origin, key, ActionExecutor(config)))
+        except KeyboardInterrupt:
+            print("\n[Direct-PC] Stopped.")
+        except (ValueError, RuntimeError) as exc:
+            print(f"[Direct-PC] {exc}", file=sys.stderr)
+            return 1
+        return 0
 
     if args.command == "doctor":
         return cmd_doctor(config)

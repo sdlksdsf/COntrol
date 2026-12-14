@@ -8,6 +8,7 @@ dist/
 build/
 
 # Secrets & local config
+.arena/
 .env
 .env.local
 
