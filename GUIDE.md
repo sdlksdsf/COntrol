@@ -13,7 +13,7 @@ Because a browser-based AI agent runs in a cloud sandbox and cannot directly rea
         │  (Supabase connector: inserts command, reads result + screenshot)
         ▼
 [Your Private Supabase Project]  (pc_commands & pc_results tables, RLS locked)
-        ▲  (Adaptive 150ms HTTPS polling, outbound-only — works behind any NAT/firewall)
+        ▲  (Adaptive HTTPS polling, outbound-only — works behind many NATs/firewalls)
         │
 [run.py supabase-relay on your PC]
         │
@@ -26,7 +26,7 @@ Because a browser-based AI agent runs in a cloud sandbox and cannot directly rea
 
 1. Open your [Supabase Dashboard](https://supabase.com/dashboard) and select your project (or create a free one).
 2. Go to **SQL Editor** → **New query**.
-3. Copy and paste the entire contents of `supabase/schema.sql` from this repo and click **Run**.
+3. Copy and paste the entire contents of `supabase/schema.sql` from this repo and click **Run**. For an existing installation, apply `supabase/fast_relay.sql` once instead; both are non-destructive, but check your project and back up before schema changes.
 4. Go to **Project Settings → API** and copy:
    - **Project URL** (`https://xxxxx.supabase.co`)
    - **`service_role` secret key** (keep this private — never commit `.env` to Git!).
@@ -110,7 +110,7 @@ python run.py supabase-relay
 
 Once it prints:
 ```
-[PC-Control] Supabase Relay started | device_id='my-pc' | mode='full' | shell=true
+[PC-Control] Supabase fast relay started | device_id='my-pc' | mode='full' | shell=True
 ```
 
 Come back to **Arena.ai** and tell the agent:
@@ -207,11 +207,44 @@ reasoning model inside Arena. Actual response time depends on UIA provider speed
 network, relay polling, model and task complexity; there is no guaranteed latency or
 quality gain. The relay still polls Supabase and keeps results/screenshots there;
 no WebSocket/realtime transport is implemented. Run only one relay per device ID:
-the current polling protocol does not atomically claim commands across relays.
+the fast polling protocol atomically claims individual commands, but two relays can still execute different commands concurrently and interfere with the desktop.
 Full mode and a Supabase service key grant broad PC access; keep keys private,
 restrict the project and connected tools, stop the relay when not in use, and
 review queued commands. The fail-safe is checked by PyAutoGUI on its next call,
 not an emergency kill switch for stalled UIA, network or shell processes.
+
+### Supabase fast relay and measurement
+
+The fast relay uses one database RPC to atomically select and claim the oldest
+pending command, and one transaction to save its result and mark it complete.
+The previous relay used a poll, status update, result insert and final status
+update. This reduces requests for an individual command; it does not eliminate
+polling, connector latency, UI execution, or model/tool overhead. Existing
+installations must apply `supabase/fast_relay.sql` before starting the new relay.
+The SQL functions use invoker privileges and grant execution only to `service_role`.
+
+Idle polls default to a 0.25-second *delay after each request*; active polling uses
+0.12 seconds. Actual intervals include network/DB request time. Override with
+`PC_POLL_IDLE_SECONDS` and `PC_POLL_ACTIVE_SECONDS` in `.env` (0.1–5 seconds).
+Faster polling can substantially increase Supabase usage, rate limiting and cost:
+0.25 seconds corresponds to at most about 14,400 empty polls per hour before
+network time, per running PC. Increase the idle delay or stop the relay when not
+needed. See the console's `claim`, `execute`, and `save` times; `claim` is an RPC
+round trip, not queue time. Compare `pc_commands.created_at` with
+`pc_results.created_at` for queue-to-result time, and measure total user-perceived
+time separately. Connector calls, assistant reasoning and user-facing delays are
+not included in these numbers.
+
+A completion failure retries **saving the same result**, never re-executing the
+action. A lost claim response can leave a command `running` even when it never
+executed; the relay stops on an ambiguous claim error rather than processing later
+commands. A crash during an action or while saving can leave the outcome unknown
+or lose the unsaved result. Inspect the PC and command state before manual retry;
+never automatically reset/replay a running command. Do not run an old and a new
+relay for the same device simultaneously: atomic claim does not serialize two
+separate desktop actions across processes. Stop both and inspect state before
+switching. The relay executes queued pending commands, including old ones; review
+any outstanding commands before restarting.
 
 ### Updating an existing Windows installation
 
