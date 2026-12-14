@@ -11,6 +11,7 @@ from typing import Any
 from . import browser, files, input_ctrl, screen, shell, windows
 from .uia import UIObserver
 from .config import Config
+from .activity_monitor import ActivityMonitor
 
 READ_ONLY_ACTIONS = {
     "ping",
@@ -22,6 +23,9 @@ READ_ONLY_ACTIONS = {
     "observe",
     "wait_window",
     "wait_screen",
+    "watch_start",
+    "watch_get",
+    "watch_stop",
 }
 
 
@@ -39,6 +43,7 @@ class ActionExecutor:
         self.config = config
         self._last_capture: screen.ScreenCapture | None = None
         self._observer = UIObserver()
+        self._monitor = ActivityMonitor()
         self._lock = threading.RLock()
 
     def _map_coords(self, x: int, y: int, coord_space: str = "desktop") -> tuple[int, int]:
@@ -140,6 +145,19 @@ class ActionExecutor:
             except Exception:
                 info["screen"] = None
             return info, None
+
+        if action == "watch_start":
+            return self._monitor.start(
+                interval=float(params.get("interval", 2)), duration=float(params.get("duration", 600)),
+                scope=str(params.get("scope", "auto")), max_nodes=int(params.get("max_nodes", 120)),
+                timeout_ms=int(params.get("timeout_ms", 1800)), exclude_titles=params.get("exclude_titles"),
+            ), None
+
+        if action == "watch_get":
+            return self._monitor.get(params.get("since_revision"), params.get("run_id")), None
+
+        if action == "watch_stop":
+            return self._monitor.stop(), None
 
         if action == "observe":
             return self._with_com(self._observer.observe,

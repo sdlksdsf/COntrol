@@ -7,6 +7,7 @@ A fast, cross-platform (Windows, macOS, Linux) Python daemon that lets AI agents
 
 ## Key Features
 - **Fast Screen Capture** (`mss` + Pillow JPEG compression + automatic downscaling & coordinate mapping with coordinate mapping; verify scaling on each desktop configuration).
+- **Opt-in Windows activity monitor** — cached accessibility snapshots and bounded change summaries, no continuous screenshot upload. See [GUIDE.md](GUIDE.md#opt-in-activity-monitor-windows).
 - **Windows accessibility-first observation** (`observe`, `click_ref`): structured foreground controls with screenshot fallback. See [GUIDE.md](GUIDE.md#fast-accessibility-first-control-windows).
 - **Full Mouse & Keyboard** (`click`, `move`, `drag`, `scroll`, `type` with Unicode clipboard fallback, `press`, `hotkey`).
 - **Batch Actions** — Send `[click, type, press, wait, screenshot]` in a single round-trip.

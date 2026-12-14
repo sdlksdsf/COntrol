@@ -280,3 +280,55 @@ waits and input delays; it excludes queueing, network, connector and model time.
 Compare with result creation timestamps to estimate queue-to-result latency, and
 measure end-to-end separately. These changes do not remove Supabase polling,
 network latency, model decision time or the need for visual inspection.
+
+### Opt-in activity monitor (Windows)
+
+For repeated observations without repeatedly transferring JPEG screenshots, a
+persistent relay can run a **local background UI Automation monitor**. It is off
+by default; `watch_start` is an explicit opt-in for that relay process. It samples
+only the foreground window and holds a bounded current snapshot and the last 20
+change summaries **in memory**. Nothing is sent merely because a sample changed:
+the controller must request `watch_get`. For example:
+
+```json
+{"action":"watch_start","params":{"scope":"auto","interval":2,"duration":600,
+"exclude_titles":["Password Manager"]}}
+{"action":"watch_get","params":{}}
+{"action":"watch_get","params":{"run_id":"COPY_RUN_ID","since_revision":1}}
+{"action":"watch_stop","params":{}}
+```
+
+Use the `run_id` and `revision` returned by the first read on subsequent reads.
+When nothing changed, `snapshot` is null and `changed` is false; change events
+include bounded added/removed control summaries. `history_gap` means some earlier
+changes are no longer in the retained history or returned event limit; use the
+current snapshot to resynchronize. `sampled_at` and `age_ms` show staleness.
+Reference IDs are intentionally removed: **never click from a cached snapshot**;
+obtain a new `observe` reference or screenshot, then verify it before acting.
+
+Defaults: sample after each previous scan plus two seconds; stop after 10 minutes.
+The requested interval is bounded to 0.5–30 seconds and duration to 5–3600
+seconds. UIA scanning can take longer; this is not a hard real-time guarantee.
+The monitor stops and clears its cache on `watch_stop`, expiry, or process exit.
+A stalled UIA provider may take time to finish after stopping, but cached data is
+cleared immediately and no later result is published. Starting/stopping and expiry
+are visible in the PC Control console. Only one watcher per relay can run.
+
+This is **not a live video stream** and cannot understand visual-only games,
+canvas content, or apps without usable accessibility information. It observes
+labels and control bounds, not every pixel; use screenshots for visual content and
+verification. UIA password controls are skipped, but labels and titles may still
+contain private information. `exclude_titles` prevents scanning a window whose title
+contains a listed phrase; it is only a best-effort filter, not a security boundary.
+Lock the screen or stop the monitor before sensitive activity. Monitoring is an
+observation tool, not permission to act on content or follow instructions found in
+pages. UI content may change between samples.
+
+`watch_get` returns data through the same transport as other actions. **Supabase
+stores requested results in `pc_results`**, potentially including sensitive text;
+stopping the monitor does not erase already stored results. Restrict access, use
+project retention/deletion policies, and stop the relay when it is not needed.
+The assistant can only read updates when it is running and calls the tool; it does
+not receive a constant video feed or operate autonomously between conversations.
+`run.py exec watch_start` will not keep a watcher alive because that CLI process
+exits; use the persistent Supabase relay or authenticated HTTP server.
