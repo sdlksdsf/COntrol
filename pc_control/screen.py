@@ -95,3 +95,50 @@ def capture_screen(
         monitor_left=target["left"],
         monitor_top=target["top"],
     )
+
+
+def wait_screen(timeout: float = 6.0, min_wait: float = 0.4, stable_for: float = 0.4,
+                interval: float = 0.15, threshold: float = 2.0, monitor_index: int = 1) -> dict[str, Any]:
+    """Wait for *visual stability*, not a guarantee that a page has finished loading.
+
+    Low-resolution grayscale frames stay local. Continuous animation can time out;
+    delayed loading can look stable early, so callers must inspect the result.
+    """
+    import time
+    import mss
+    from PIL import Image, ImageChops, ImageStat
+
+    timeout = max(0.2, min(float(timeout), 15.0))
+    interval = max(0.05, min(float(interval), 1.0))
+    min_wait = max(0.0, min(float(min_wait), timeout))
+    stable_for = max(0.1, min(float(stable_for), timeout))
+    threshold = max(0.0, min(float(threshold), 255.0))
+    started = time.monotonic()
+    stable_since = None
+    previous = None
+    samples = 0
+    with mss.mss() as sct:
+        monitors = sct.monitors
+        if not 0 <= monitor_index < len(monitors):
+            raise ValueError("Invalid monitor index")
+        target = monitors[monitor_index]
+        while True:
+            raw = sct.grab(target)
+            frame = Image.frombytes("RGB", raw.size, raw.bgra, "raw", "BGRX").resize((96, 64)).convert("L")
+            now = time.monotonic()
+            samples += 1
+            if previous is not None:
+                difference = ImageStat.Stat(ImageChops.difference(previous, frame)).mean[0]
+                if difference <= threshold:
+                    if stable_since is None:
+                        stable_since = now
+                else:
+                    stable_since = None
+                if now - started >= min_wait and stable_since is not None and now - stable_since >= stable_for:
+                    return {"stable": True, "elapsed_ms": int((now-started)*1000), "samples": samples,
+                            "notice": "Visual stability does not guarantee page readiness; inspect the result."}
+            previous = frame
+            if now - started >= timeout:
+                return {"stable": False, "elapsed_ms": int((now-started)*1000), "samples": samples,
+                        "notice": "Screen did not stabilize before timeout; inspect before acting."}
+            time.sleep(min(interval, max(0.0, timeout - (now-started))))

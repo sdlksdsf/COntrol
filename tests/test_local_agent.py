@@ -29,6 +29,27 @@ class LocalAgentTests(unittest.TestCase):
         self.assertEqual(len(prompts[1][-1]['content']), 2)
         self.assertEqual(sum(m['role'] == 'system' for m in prompts[0]), 1)
 
+    def test_explicit_page_observation_is_not_overwritten_before_next_decision(self):
+        with patch.dict(os.environ, {'LLM_API_KEY': 'test-key'}):
+            agent = LocalVisionAgent(_make_config())
+        calls = []
+        def execute(action, params=None):
+            calls.append((action, params))
+            if action == 'observe' and (params or {}).get('scope') == 'page':
+                return ExecutionResult(True, {'elements':[{'name':'Target','ref':'page:1'}]})
+            return ExecutionResult(True, {'elements':[]})
+        agent.executor.execute = execute
+        prompts = []
+        def ask(messages):
+            prompts.append(messages)
+            if len(prompts) == 1:
+                return {'action':'observe', 'params':{'scope':'page'}}
+            self.assertIn('page:1', messages[-1]['content'][0]['text'])
+            return {'action':'done', 'params':{'summary':'done'}}
+        agent._ask_llm = ask
+        self.assertEqual(agent.run_task('inspect'), 'done')
+        self.assertEqual([a for a, p in calls], ['observe', 'observe'])
+
     def test_visual_fallback_when_uia_unavailable(self):
         with patch.dict(os.environ, {'LLM_API_KEY': 'test-key'}):
             agent = LocalVisionAgent(_make_config())

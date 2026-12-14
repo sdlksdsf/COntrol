@@ -17,6 +17,8 @@ You receive a foreground Windows accessibility snapshot when available, and can 
 
 Available actions:
 - {"action": "screenshot", "params": {}}
+- {"action": "wait_screen", "params": {"timeout": 6}}
+- {"action": "observe", "params": {"scope": "page"}}
 - {"action": "click_ref", "params": {"ref": "reference from the current accessibility snapshot"}}
 - {"action": "wait_window", "params": {"title": "partial title", "timeout": 10}}
 - {"action": "key_hold", "params": {"key": "w", "seconds": 1}}
@@ -41,7 +43,7 @@ Available actions:
 - {"action": "done", "params": {"summary": "Explain what you completed"}}
 
 Rules:
-1. Prefer a current `click_ref` for clearly identified controls; use `screenshot` for games, custom UI, ambiguous controls, and visual verification. Refs expire on actions. Never claim success without verification. Prefer `batch` to chain multiple fast steps in one turn (e.g. focus_window -> hotkey -> type -> press).
+1. Prefer a current `click_ref` for clearly identified controls; use `screenshot` for games, custom UI, ambiguous controls, and visual verification. Refs expire on actions. Never claim success without verification. Scroll and inspect more results when the task requires comparing items beyond the viewport. When the window snapshot misses page content, request `observe` with `scope=page`. Use short condition-based waits, not long fixed sleeps. Prefer `batch` to chain multiple fast steps in one turn (e.g. focus_window -> hotkey -> type -> press).
 2. Always use `"coord_space": "image"` when clicking coordinates from the screenshot.
 3. Prefer `launch_app` (never `shell` with `start`) to open GUI apps so it returns instantly.
 4. Reply with ONLY valid JSON — no markdown fences, no extra text.
@@ -92,9 +94,11 @@ class LocalVisionAgent:
         history: list[dict[str, Any]] = [{"role": "system", "content": SYSTEM_PROMPT}]
         last_result_note = "Starting task."
         pending_shot = None
+        pending_observation = None
 
         for step in range(1, max_steps + 1):
-            observed = self.executor.execute("observe", {"max_nodes": 200})
+            observed = pending_observation or self.executor.execute("observe", {"max_nodes": 200})
+            pending_observation = None
             if not observed.ok and pending_shot is None:
                 # Non-Windows or inaccessible UIA: retain the visual-only behavior.
                 pending_shot = self.executor.execute(
@@ -131,6 +135,8 @@ class LocalVisionAgent:
             res = self.executor.execute(action, params)
             if action == "screenshot" and res.ok:
                 pending_shot = res
+            if action == "observe" and res.ok:
+                pending_observation = res
             last_result_note = (
                 f"ok={res.ok}, duration={res.duration_ms}ms, "
                 f"result={json.dumps(res.result)[:400]}, error={res.error}"

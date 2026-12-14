@@ -21,6 +21,7 @@ READ_ONLY_ACTIONS = {
     "list_dir",
     "observe",
     "wait_window",
+    "wait_screen",
 }
 
 
@@ -146,6 +147,7 @@ class ActionExecutor:
                 max_depth=int(params.get("max_depth", 8)),
                 interactive_only=bool(params.get("interactive_only", False)),
                 timeout_ms=int(params.get("timeout_ms", 2500)),
+                scope=str(params.get("scope", "window")),
             ), None
 
         if action == "click_ref":
@@ -164,6 +166,19 @@ class ActionExecutor:
                 if time.monotonic() >= deadline:
                     raise TimeoutError(f"No window matching {needle!r}")
                 time.sleep(min(0.2, max(0, deadline - time.monotonic())))
+
+        if action == "wait_screen":
+            state = screen.wait_screen(
+                timeout=float(params.get("timeout", 6)),
+                min_wait=float(params.get("min_wait", 0.4)),
+                stable_for=float(params.get("stable_for", 0.4)),
+                interval=float(params.get("interval", 0.15)),
+                threshold=float(params.get("threshold", 2.0)),
+                monitor_index=int(params.get("monitor", 1)),
+            )
+            if not state["stable"]:
+                raise TimeoutError(state["notice"])
+            return state, None
 
         if action == "screenshot":
             self._last_capture = None
@@ -291,7 +306,7 @@ class ActionExecutor:
             for idx, step in enumerate(steps):
                 step_action = str(step["action"])
                 step_params = step.get("params", {})
-                if step_action == "batch":
+                if step_action.strip().lower() == "batch":
                     raise ValueError("Nested batch actions are not allowed")
                 step_res = self.execute(step_action, step_params)
                 results.append(
@@ -308,6 +323,12 @@ class ActionExecutor:
                     last_shot = step_res.screenshot_b64
                 if not step_res.ok and params.get("stop_on_error", True):
                     break
+            if params.get("return_screenshot") and all(step["ok"] for step in results):
+                shot = self.execute("screenshot", params.get("screenshot_params") or {})
+                results.append({"index": len(results), "action": "screenshot", "ok": shot.ok,
+                                "result": shot.result, "error": shot.error, "duration_ms": shot.duration_ms})
+                if shot.ok:
+                    last_shot = shot.screenshot_b64
             return {"steps": results}, last_shot
 
         raise ValueError(f"Unknown action: '{action}'")

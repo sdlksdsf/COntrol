@@ -241,3 +241,42 @@ DPI, or the target application's UIA implementation.
 - [Anthropic computer-use tool](https://platform.claude.com/docs/en/agents-and-tools/tool-use/computer-use-tool): desktop screenshots and ordered actions.
 - [Anthropic browser-use tool](https://platform.claude.com/docs/en/agents-and-tools/tool-use/browser-use-tool): accessibility trees and visual fallback.
 - [Microsoft UI Automation](https://learn.microsoft.com/en-us/windows/win32/winauto/ui-automation-specification): structured UI elements and patterns.
+
+### Faster page inspection and waits
+
+In a supported browser, request `{"action":"observe","params":{"scope":"page",
+"max_nodes":200,"max_depth":12,"timeout_ms":4000}}` to seek the page subtree
+while skipping Opera's browser sidebar. It reports a clear error if it cannot find
+a page subtree; use ordinary window observation or a screenshot instead. Page
+accessibility varies by browser and site. Results can be incomplete or truncated,
+and UIA calls can block inside a provider. References are still short-lived and
+must be re-observed after scrolling or another interaction.
+
+Use `wait_screen` instead of a fixed multi-second delay when visual stability is
+appropriate. Default settings wait for about 0.4 seconds of low-resolution visual
+stability (after a minimum 0.4 seconds), with a 6-second maximum. If the display
+never stabilizes, the action fails so the default batch behavior stops. **A stable
+screen is not proof of page readiness:** delayed content may appear later and
+animations may never settle. Verify the target's text or appearance before acting.
+Samples stay on the PC; no screenshot is sent by `wait_screen`.
+
+A batch may combine scrolling, waiting and observation to reduce round trips. For
+example, after verifying the page is the intended foreground window:
+
+```json
+{"action":"batch","params":{"steps":[
+  {"action":"scroll","params":{"amount":-500}},
+  {"action":"wait_screen","params":{"timeout":3}},
+  {"action":"observe","params":{"scope":"page","max_nodes":200}}
+]}}
+```
+
+This sends actual scroll input, unlike selecting/copying a whole page. Verify each
+batch result before further clicks. `return_screenshot: true` appends a screenshot
+step after successful steps; if screenshot capture fails the batch fails.
+
+`duration_ms` in the relay console is **execution time**, including any requested
+waits and input delays; it excludes queueing, network, connector and model time.
+Compare with result creation timestamps to estimate queue-to-result latency, and
+measure end-to-end separately. These changes do not remove Supabase polling,
+network latency, model decision time or the need for visual inspection.
