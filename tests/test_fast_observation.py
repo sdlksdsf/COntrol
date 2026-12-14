@@ -92,6 +92,19 @@ class FastObservationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             obs.observe(scope='other')
 
+    def test_page_observation_defaults_are_broader_but_remain_configurable(self):
+        ex = ActionExecutor(_make_config())
+        with patch.object(ex._observer, 'observe', return_value={}) as observe:
+            self.assertTrue(ex.execute('observe', {'scope': 'page'}).ok)
+            self.assertEqual(observe.call_args.kwargs['max_nodes'], 250)
+            self.assertEqual(observe.call_args.kwargs['max_depth'], 15)
+            self.assertTrue(ex.execute('observe', {'scope': 'page', 'max_nodes': 50, 'max_depth': 4}).ok)
+            self.assertEqual(observe.call_args.kwargs['max_nodes'], 50)
+            self.assertEqual(observe.call_args.kwargs['max_depth'], 4)
+            self.assertTrue(ex.execute('observe', {}).ok)
+            self.assertEqual(observe.call_args.kwargs['max_nodes'], 120)
+            self.assertEqual(observe.call_args.kwargs['max_depth'], 8)
+
     def test_wait_screen_static_and_changing_frames(self):
         class Grabber:
             monitors = [None, {'left':0,'top':0,'width':2,'height':2}]

@@ -285,7 +285,10 @@ Document over the larger browser-contents container; `page_root` reports
 in the bounded search fail closed instead of choosing one. The search can miss
 documents beyond its budget and a provider can block inside a UIA call. If it
 cannot find a page subtree, use window observation or a screenshot instead. Page
-accessibility varies by browser and site. Results can be incomplete or truncated,
+accessibility varies by browser and site. Page observations default to 250 nodes
+and depth 15 (window observations remain 120 and depth 8); callers can request
+smaller budgets for lower CPU and latency. More nodes may help avoid a second
+observation but can itself take longer. Results can be incomplete or truncated,
 and UIA calls can block inside a provider. References are still short-lived and
 must be re-observed after scrolling or another interaction.
 

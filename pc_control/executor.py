@@ -160,12 +160,15 @@ class ActionExecutor:
             return self._monitor.stop(), None
 
         if action == "observe":
+            scope = str(params.get("scope", "window"))
+            # Page documents are often deeper than ordinary desktop controls.
+            # A broader default can avoid a second observation; callers may lower it.
             return self._with_com(self._observer.observe,
-                max_nodes=int(params.get("max_nodes", 120)),
-                max_depth=int(params.get("max_depth", 8)),
+                max_nodes=int(params.get("max_nodes", 250 if scope == "page" else 120)),
+                max_depth=int(params.get("max_depth", 15 if scope == "page" else 8)),
                 interactive_only=bool(params.get("interactive_only", False)),
                 timeout_ms=int(params.get("timeout_ms", 2500)),
-                scope=str(params.get("scope", "window")),
+                scope=scope,
             ), None
 
         if action == "click_ref":
